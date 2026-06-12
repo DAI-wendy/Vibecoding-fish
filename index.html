@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>義式窯烤披薩 - 線上點餐系統</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 自訂 Tailwind 設定，增加一些品牌色 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            light: '#fed7aa',
+                            DEFAULT: '#f97316', // 橘色系，符合披薩食慾感
+                            dark: '#c2410c',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 隱藏滾動條但保留滾動功能 (用於分類標籤) */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;  /* IE and Edge */
+            scrollbar-width: none;  /* Firefox */
+        }
+        [v-cloak] { display: none; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans antialiased">
+
+    <div id="app" v-cloak class="min-h-screen flex flex-col">
+        
+        <!-- 導覽列 -->
+        <header class="bg-white shadow-sm sticky top-0 z-50">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <svg class="w-8 h-8 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <h1 class="text-2xl font-bold text-gray-900 tracking-tight">義式窯烤披薩</h1>
+                </div>
+                <!-- 手機版購物車圖示 (大螢幕隱藏) -->
+                <button @click="toggleMobileCart" class="lg:hidden relative p-2 text-gray-600 hover:text-brand transition-colors">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                    <span v-if="totalItems > 0" class="absolute top-0 right-0 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white transform translate-x-1/4 -translate-y-1/4 bg-brand rounded-full">{{ totalItems }}</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- 主要內容區 -->
+        <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex flex-col lg:flex-row gap-8">
+            
+            <!-- 左側菜單區 -->
+            <div class="w-full lg:w-2/3">
+                
+                <!-- 分類標籤 -->
+                <div class="flex overflow-x-auto no-scrollbar gap-4 mb-8 pb-2 border-b border-gray-200">
+                    <button 
+                        v-for="category in categories" 
+                        :key="category.id"
+                        @click="activeCategory = category.id"
+                        :class="[
+                            'whitespace-nowrap px-6 py-3 rounded-full font-medium transition-all duration-200 ease-in-out',
+                            activeCategory === category.id 
+                                ? 'bg-brand text-white shadow-md' 
+                                : 'bg-white text-gray-600 hover:bg-brand-light hover:text-brand-dark shadow-sm'
+                        ]"
+                    >
+                        {{ category.name }}
+                    </button>
+                </div>
+
+                <!-- 商品列表 Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+                    <div v-for="product in filteredProducts" :key="product.id" class="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-shadow duration-300 border border-gray-100 flex flex-col">
+                        <div class="h-48 overflow-hidden relative">
+                            <!-- 使用 Unsplash 圖片作為範例 -->
+                            <img :src="product.image" :alt="product.name" class="w-full h-full object-cover transform hover:scale-105 transition-transform duration-500">
+                            <div class="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full text-brand-dark font-bold shadow-sm">
+                                NT$ {{ product.price }}
+                            </div>
+                        </div>
+                        <div class="p-5 flex flex-col flex-grow">
+                            <h3 class="text-lg font-bold text-gray-900 mb-1">{{ product.name }}</h3>
+                            <p class="text-sm text-gray-500 mb-4 flex-grow">{{ product.description }}</p>
+                            <button 
+                                @click="addToCart(product)"
+                                class="w-full bg-brand hover:bg-brand-dark text-white font-semibold py-2.5 rounded-xl transition-colors duration-200 flex items-center justify-center gap-2"
+                            >
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                                加入購物車
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右側購物車區 (桌機版固定顯示，手機版以彈出視窗顯示) -->
+            <div :class="[
+                'lg:block lg:w-1/3 lg:relative fixed inset-0 z-50 transition-opacity duration-300 ease-in-out',
+                isMobileCartOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none lg:opacity-100 lg:pointer-events-auto'
+            ]">
+                <!-- 手機版背景遮罩 -->
+                <div class="absolute inset-0 bg-black/50 lg:hidden" @click="toggleMobileCart"></div>
+                
+                <div class="absolute right-0 top-0 bottom-0 lg:static lg:block w-full max-w-md lg:max-w-full bg-gray-50 lg:bg-transparent h-full flex flex-col">
+                    <div class="bg-white rounded-2xl shadow-lg border border-gray-100 p-6 flex flex-col h-full lg:sticky lg:top-24 lg:max-h-[calc(100vh-8rem)]">
+                        
+                        <!-- 購物車標頭 -->
+                        <div class="flex justify-between items-center mb-6 pb-4 border-b border-gray-100">
+                            <h2 class="text-xl font-bold text-gray-900 flex items-center gap-2">
+                                <svg class="w-6 h-6 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+                                購物車清單
+                            </h2>
+                            <!-- 手機版關閉按鈕 -->
+                            <button @click="toggleMobileCart" class="lg:hidden text-gray-400 hover:text-gray-600">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                            </button>
+                        </div>
+
+                        <!-- 購物車內容區 -->
+                        <div class="flex-grow overflow-y-auto no-scrollbar pr-2">
+                            <div v-if="cart.length === 0" class="flex flex-col items-center justify-center h-full text-gray-400 py-10">
+                                <svg class="w-16 h-16 mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                                <p>購物車目前是空的</p>
+                                <p class="text-sm mt-1">趕快挑選美味的餐點吧！</p>
+                            </div>
+
+                            <ul v-else class="space-y-4">
+                                <li v-for="item in cart" :key="item.id" class="flex items-center gap-4 bg-gray-50 p-3 rounded-xl border border-gray-100">
+                                    <img :src="item.image" class="w-16 h-16 rounded-lg object-cover" alt="">
+                                    <div class="flex-grow">
+                                        <h4 class="text-sm font-bold text-gray-800">{{ item.name }}</h4>
+                                        <p class="text-brand font-medium text-sm">NT$ {{ item.price }}</p>
+                                    </div>
+                                    <div class="flex items-center gap-2 bg-white rounded-lg border border-gray-200 px-2 py-1 shadow-sm">
+                                        <button @click="decreaseQuantity(item)" class="text-gray-500 hover:text-brand focus:outline-none px-1">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"></path></svg>
+                                        </button>
+                                        <span class="w-6 text-center text-sm font-semibold text-gray-700">{{ item.quantity }}</span>
+                                        <button @click="increaseQuantity(item)" class="text-gray-500 hover:text-brand focus:outline-none px-1">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                                        </button>
+                                    </div>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- 結帳金額區 -->
+                        <div class="mt-6 pt-4 border-t border-gray-100 bg-white">
+                            <div class="flex justify-between items-center mb-2 text-gray-600">
+                                <span>商品數量</span>
+                                <span>{{ totalItems }} 件</span>
+                            </div>
+                            <div class="flex justify-between items-center mb-6">
+                                <span class="text-lg font-bold text-gray-900">總金額</span>
+                                <span class="text-2xl font-bold text-brand">NT$ {{ totalPrice }}</span>
+                            </div>
+                            <button 
+                                @click="checkout"
+                                :disabled="cart.length === 0"
+                                :class="[
+                                    'w-full py-4 rounded-xl font-bold text-lg transition-all duration-200 shadow-md',
+                                    cart.length === 0 
+                                        ? 'bg-gray-200 text-gray-400 cursor-not-allowed' 
+                                        : 'bg-gray-900 hover:bg-black text-white shadow-gray-900/20 transform hover:-translate-y-0.5'
+                                ]"
+                            >
+                                確認下單
+                            </button>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- 結帳成功彈出視窗 (Modal) -->
+        <div v-if="showSuccessModal" class="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" @click="showSuccessModal = false"></div>
+            <div class="bg-white rounded-3xl p-8 max-w-sm w-full relative z-10 text-center shadow-2xl transform transition-all scale-100">
+                <div class="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-green-100 mb-6">
+                    <svg class="h-8 w-8 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                    </svg>
+                </div>
+                <h3 class="text-2xl font-bold text-gray-900 mb-2">下單成功！</h3>
+                <p class="text-gray-500 mb-8">感謝您的訂購，美味的餐點正在為您準備中，請耐心等候。</p>
+                <button 
+                    @click="showSuccessModal = false"
+                    class="w-full bg-brand hover:bg-brand-dark text-white font-bold py-3 px-4 rounded-xl transition-colors"
+                >
+                    繼續點餐
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- 引入 Vue 3 (ES Module) -->
+    <script type="module">
+        import { createApp, ref, computed } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js'
+
+        createApp({
+            setup() {
+                // 資料定義
+                const activeCategory = ref('pizza');
+                const isMobileCartOpen = ref(false);
+                const showSuccessModal = ref(false);
+                const cart = ref([]);
+
+                const categories = [
+                    { id: 'pizza', name: '🍕 手工窯烤披薩' },
+                    { id: 'drink', name: '🥤 清涼飲料' },
+                    { id: 'dessert', name: '🍰 經典甜點' }
+                ];
+
+                const products = [
+                    // 披薩類
+                    { id: 'p1', category: 'pizza', name: '經典瑪格麗特', price: 320, description: '新鮮番茄、莫札瑞拉起司、羅勒葉，最純粹的義式經典。', image: 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=500&q=80' },
+                    { id: 'p2', category: 'pizza', name: '義式美式臘腸', price: 380, description: '特選義大利臘腸、雙層濃郁起司，香氣四溢。', image: 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=500&q=80' },
+                    { id: 'p3', category: 'pizza', name: '豪華海鮮總匯', price: 450, description: '鮮蝦、透抽、蛤蜊搭配特製白醬，海味十足。', image: 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=500&q=80' },
+                    { id: 'p4', category: 'pizza', name: '松露野菇莊園', price: 420, description: '綜合野菇佐頂級黑松露醬，素食者的最愛。', image: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=500&q=80' },
+                    
+                    // 飲料類
+                    { id: 'd1', category: 'drink', name: '義式檸檬氣泡水', price: 80, description: '新鮮檸檬片搭配清爽氣泡水，解膩首選。', image: 'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=500&q=80' },
+                    { id: 'd2', category: 'drink', name: '可口可樂', price: 50, description: '吃披薩不可或缺的經典百搭氣泡飲料。', image: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=500&q=80' },
+                    { id: 'd3', category: 'drink', name: '特調冰紅茶', price: 60, description: '嚴選錫蘭紅茶熬煮，茶香濃郁不苦澀。', image: 'https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=500&q=80' },
+                    
+                    // 甜點類
+                    { id: 's1', category: 'dessert', name: '義式提拉米蘇', price: 150, description: '正宗馬斯卡彭起司搭配濃縮咖啡香，入口即化。', image: 'https://images.unsplash.com/photo-1571115177098-24ec42ed204d?auto=format&fit=crop&w=500&q=80' },
+                    { id: 's2', category: 'dessert', name: '法式焦糖烤布蕾', price: 120, description: '脆皮焦糖覆蓋著滑順香草布丁。', image: 'https://images.unsplash.com/photo-1472555794301-77353b152fb7?auto=format&fit=crop&w=500&q=80' },
+                    { id: 's3', category: 'dessert', name: '熔岩巧克力蛋糕', price: 160, description: '切開即流出熱騰騰的濃郁巧克力醬。', image: 'https://images.unsplash.com/photo-1624353365286-3f8d62daad51?auto=format&fit=crop&w=500&q=80' }
+                ];
+
+                // 根據當前選擇的分類過濾商品
+                const filteredProducts = computed(() => {
+                    return products.filter(p => p.category === activeCategory.value);
+                });
+
+                // 計算購物車總數量
+                const totalItems = computed(() => {
+                    return cart.value.reduce((total, item) => total + item.quantity, 0);
+                });
+
+                // 計算購物車總金額
+                const totalPrice = computed(() => {
+                    return cart.value.reduce((total, item) => total + (item.price * item.quantity), 0);
+                });
+
+                // 加入購物車邏輯
+                const addToCart = (product) => {
+                    const existingItem = cart.value.find(item => item.id === product.id);
+                    if (existingItem) {
+                        existingItem.quantity += 1;
+                    } else {
+                        // 加入新商品，預設數量 1
+                        cart.value.push({
+                            id: product.id,
+                            name: product.name,
+                            price: product.price,
+                            image: product.image,
+                            quantity: 1
+                        });
+                    }
+                };
+
+                // 增加數量
+                const increaseQuantity = (item) => {
+                    item.quantity += 1;
+                };
+
+                // 減少數量 (若為0則移除)
+                const decreaseQuantity = (item) => {
+                    if (item.quantity > 1) {
+                        item.quantity -= 1;
+                    } else {
+                        const index = cart.value.findIndex(i => i.id === item.id);
+                        if (index !== -1) {
+                            cart.value.splice(index, 1);
+                        }
+                    }
+                };
+
+                // 手機版購物車開關
+                const toggleMobileCart = () => {
+                    isMobileCartOpen.value = !isMobileCartOpen.value;
+                };
+
+                // 結帳邏輯
+                const checkout = () => {
+                    if (cart.value.length === 0) return;
+                    // 關閉手機版購物車視窗 (如果在手機上)
+                    isMobileCartOpen.value = false;
+                    // 顯示成功視窗
+                    showSuccessModal.value = true;
+                    // 清空購物車
+                    cart.value = [];
+                };
+
+                return {
+                    categories,
+                    activeCategory,
+                    filteredProducts,
+                    cart,
+                    addToCart,
+                    increaseQuantity,
+                    decreaseQuantity,
+                    totalItems,
+                    totalPrice,
+                    isMobileCartOpen,
+                    toggleMobileCart,
+                    checkout,
+                    showSuccessModal
+                }
+            }
+        }).mount('#app')
+    </script>
+</body>
+</html>
